@@ -14,21 +14,19 @@
 
 > **说明**：本仓库是 [abc354402600/OptiScaler-Aurora](https://github.com/abc354402600/OptiScaler-Aurora) 的个人维护 Fork（非原作者、非 OptiScaler 或 NVIDIA 官方发行版），用于在原版停更后合入已验证的小范围 bug 修复与脚本安全加固。完整源代码、许可证及致谢均保留原样。
 
-## v1.1.3 个人维护更新（基于 de8bcdc）
+## v1.1.3 个人维护更新（基于 `bde8bcdc`）
 
-- **保留原版核心体验**：继续使用熟悉的**简体中文单层面板**、AdaMfgUnlock + AdaBlackwellKernels（RTX 40 多帧生成路线）、DLSS SR/RR/FG 310.9.1、Streamline 2.14.1 及可选 DLSS 神经渲染 310.8.0.0。
-- **包含上游已通过 CI 但未发版的 D3D12 修复**（3b810809）：将 isUpscalerActive 改为 	hread_local，并修正 compute/graphics 两处 early UAV 跟踪条件。
-- **移植显存警告兼容修复**（参考上游 optiscaler/OptiScaler 9a86df4d）：在 DLSSG_Dx12 中不再将 sl::Result::eWarnOutOfVRAM 视为致命错误或触发帧保护暂停插帧，仅记录一次警告（适合 8 GB 显存显卡）。
+- **保留原版核心体验**：继续使用熟悉的**简体中文单层面板**、`AdaMfgUnlock` + `AdaBlackwellKernels`（RTX 40 多帧生成路线）、DLSS SR/RR/FG `310.9.1`、Streamline `2.14.1` 及可选 DLSS 神经渲染 `310.8.0.0`。
+- **包含上游已通过 CI 但未发版的 D3D12 修复**（`3b810809`）：将 `isUpscalerActive` 改为 `thread_local`，并修正 compute/graphics 两处 early UAV 跟踪条件。
+- **移植显存警告兼容修复**（参考上游 `optiscaler/OptiScaler` `9a86df4d`）：在 `DLSSG_Dx12` 中不再将 `sl::Result::eWarnOutOfVRAM` 视为致命错误或触发帧保护暂停插帧，仅记录一次警告（适合 8 GB 显存显卡）。
 - **安装、运行库同步与卸载脚本加固**：
-  - untime_sync.ps1：仅在文件复制与 SHA256 校验通过后才写入 manifest；备份文件采用哈希前缀命名避免覆盖旧备份；显式拦截锁定/不可读文件，防止 Restore-All 误判跳过并删备份；恢复后复核 SHA256；manifest 原子写入；修复 SL1 已恢复分支漏 eturn 的重复警告。
-  - setup_windows.bat：生成的 Remove_OptiScaler.bat 补全清理 
-vngx.dll_dlssnr.dll（及 .exp/.lib/.pdb）并支持交互选择是否保留 OptiScaler.ini；修正 PowerShell 修改配置时的 UTF-8 编码与正则锚定；为 OptiPatcher 下载增加 10 秒超时。
-  - setup_linux.sh：emove_optiscaler.sh 补全清理 OptiScaler/、
-vngx.dll_dlssnr.*、untime_sync.ps1、Check_DLSS_Runtime.bat，新增 --keep-config 参数。
+  - `runtime_sync.ps1`：仅在文件复制与 SHA256 校验通过后才写入 manifest；备份文件采用哈希前缀命名避免覆盖旧备份；显式拦截锁定/不可读文件，防止 `Restore-All` 误判跳过并删备份；恢复后复核 SHA256；manifest 原子写入；修复 SL1 已恢复分支漏 `return` 的重复警告。
+  - `setup_windows.bat`：生成的 `Remove_OptiScaler.bat` 补全清理 `nvngx.dll_dlssnr.dll`（及 `.exp/.lib/.pdb`）并支持交互选择是否保留 `OptiScaler.ini`；修正 PowerShell 修改配置时的 UTF-8 编码与正则锚定；为 OptiPatcher 下载增加 10 秒超时。
+  - `setup_linux.sh`：`remove_optiscaler.sh` 补全清理 `OptiScaler/`、`nvngx.dll_dlssnr.*`、`runtime_sync.ps1`、`Check_DLSS_Runtime.bat`，新增 `--keep-config` 参数。
 
-**性能提示**：本版以稳定性与脚本安全修复为主，相比 1.1.2 **没有大幅 FPS 提升**；如果你当前 1.1.2 运行稳定，不强制升级。
+**性能提示**：本版以稳定性与脚本安全修复为主，相比 `v1.1.2` **没有大幅 FPS 提升**；如果你当前 `v1.1.2` 运行稳定，不强制升级。
 
-**鸣潮等游戏排查提示**：日常游玩建议将 OptiScaler.ini 中 [Log] 设为 LogToFile = false（避免高频同步写日志造成卡顿）；InterpolationCount 从 0 开始计生成帧（1 = 2X、2 = 3X、3 = 4X）；不要在受反作弊保护的联网环境中使用或试图绕过反作弊。
+**鸣潮等游戏排查提示**：日常游玩建议将 `OptiScaler.ini` 中 `[Log]` 设为 `LogToFile = false`（避免高频同步写日志造成卡顿）；`InterpolationCount` 从 0 开始计生成帧（`1 = 2X`、`2 = 3X`、`3 = 4X`）；不要在受反作弊保护的联网环境中使用或试图绕过反作弊。
 
 ---
 ## 主要功能

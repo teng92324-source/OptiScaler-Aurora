@@ -1,21 +1,36 @@
 <div align="center">
 
-# OptiScaler 极光版
+# OptiScaler 极光版（个人维护构建 v1.1.3）
 
-**RTX 40 多帧生成 · DLSS 神经渲染 · 游戏兼容性增强**
+**简体中文单层面板 · RTX 40 多帧生成 · DLSS 神经渲染 · 维护与安全修复**
 
-**简体中文** | [English](https://github.com/abc354402600/OptiScaler-Aurora/blob/aurora/README.en.md)
-
-[![Aurora v1.1.2](https://img.shields.io/badge/Aurora-v1.1.2-7c3aed?style=flat-square)](https://github.com/abc354402600/OptiScaler-Aurora/releases/tag/aurora-v1.1.2)
+[![Aurora v1.1.3](https://img.shields.io/badge/Aurora-v1.1.3_(维护构建)-7c3aed?style=flat-square)](https://github.com/teng92324-source/OptiScaler-Aurora/releases/tag/aurora-v1.1.3)
 ![DLSS 310.9.1](https://img.shields.io/badge/DLSS-310.9.1-76b900?style=flat-square)
 ![Streamline 2.14.1](https://img.shields.io/badge/Streamline-2.14.1-2563eb?style=flat-square)
 
-**[下载 v1.1.2](https://github.com/abc354402600/OptiScaler-Aurora/releases/tag/aurora-v1.1.2) · [安装与使用](https://github.com/abc354402600/OptiScaler-Aurora/blob/aurora/docs/GUIDE.zh-CN.md) · [游戏兼容性](https://github.com/abc354402600/OptiScaler-Aurora/blob/aurora/docs/COMPATIBILITY.zh-CN.md) · [更新说明](https://github.com/abc354402600/OptiScaler-Aurora/releases/tag/aurora-v1.1.2)**
+**[下载 v1.1.3](https://github.com/teng92324-source/OptiScaler-Aurora/releases/tag/aurora-v1.1.3) · [上游原仓库](https://github.com/abc354402600/OptiScaler-Aurora) · [安装与使用](https://github.com/abc354402600/OptiScaler-Aurora/blob/aurora/docs/GUIDE.zh-CN.md) · [游戏兼容性](https://github.com/abc354402600/OptiScaler-Aurora/blob/aurora/docs/COMPATIBILITY.zh-CN.md)**
 
 </div>
 
-极光版是基于 [OptiScaler](https://github.com/optiscaler/OptiScaler) 及社区分支开发的免费开源项目，提供超分辨率替换、帧生成和画质调节，并针对 RTX 40 多帧生成、DLSS 神经渲染及游戏兼容性做了扩展。它是社区版本，不是 OptiScaler 或 NVIDIA 官方发行版。
+> **说明**：本仓库是 [abc354402600/OptiScaler-Aurora](https://github.com/abc354402600/OptiScaler-Aurora) 的个人维护 Fork（非原作者、非 OptiScaler 或 NVIDIA 官方发行版），用于在原版停更后合入已验证的小范围 bug 修复与脚本安全加固。完整源代码、许可证及致谢均保留原样。
 
+## v1.1.3 个人维护更新（基于 de8bcdc）
+
+- **保留原版核心体验**：继续使用熟悉的**简体中文单层面板**、AdaMfgUnlock + AdaBlackwellKernels（RTX 40 多帧生成路线）、DLSS SR/RR/FG 310.9.1、Streamline 2.14.1 及可选 DLSS 神经渲染 310.8.0.0。
+- **包含上游已通过 CI 但未发版的 D3D12 修复**（3b810809）：将 isUpscalerActive 改为 	hread_local，并修正 compute/graphics 两处 early UAV 跟踪条件。
+- **移植显存警告兼容修复**（参考上游 optiscaler/OptiScaler 9a86df4d）：在 DLSSG_Dx12 中不再将 sl::Result::eWarnOutOfVRAM 视为致命错误或触发帧保护暂停插帧，仅记录一次警告（适合 8 GB 显存显卡）。
+- **安装、运行库同步与卸载脚本加固**：
+  - untime_sync.ps1：仅在文件复制与 SHA256 校验通过后才写入 manifest；备份文件采用哈希前缀命名避免覆盖旧备份；显式拦截锁定/不可读文件，防止 Restore-All 误判跳过并删备份；恢复后复核 SHA256；manifest 原子写入；修复 SL1 已恢复分支漏 eturn 的重复警告。
+  - setup_windows.bat：生成的 Remove_OptiScaler.bat 补全清理 
+vngx.dll_dlssnr.dll（及 .exp/.lib/.pdb）并支持交互选择是否保留 OptiScaler.ini；修正 PowerShell 修改配置时的 UTF-8 编码与正则锚定；为 OptiPatcher 下载增加 10 秒超时。
+  - setup_linux.sh：emove_optiscaler.sh 补全清理 OptiScaler/、
+vngx.dll_dlssnr.*、untime_sync.ps1、Check_DLSS_Runtime.bat，新增 --keep-config 参数。
+
+**性能提示**：本版以稳定性与脚本安全修复为主，相比 1.1.2 **没有大幅 FPS 提升**；如果你当前 1.1.2 运行稳定，不强制升级。
+
+**鸣潮等游戏排查提示**：日常游玩建议将 OptiScaler.ini 中 [Log] 设为 LogToFile = false（避免高频同步写日志造成卡顿）；InterpolationCount 从 0 开始计生成帧（1 = 2X、2 = 3X、3 = 4X）；不要在受反作弊保护的联网环境中使用或试图绕过反作弊。
+
+---
 ## 主要功能
 
 | 功能 | 说明 |
@@ -29,7 +44,7 @@
 
 ## v1.1.2 维护更新
 
-> 主分支另有待发布修正：D3D12 跟踪开关按线程隔离、修正两处 UAV 跟踪条件，已通过 Windows 构建和专项检查。**当前 v1.1.2 下载包尚不包含这两项修正**；大型状态跟踪重构仍未启用。
+> 主分支另有待发布修正：D3D12 跟踪开关按线程隔离、修正两处 UAV 跟踪条件，已通过 Windows 构建和专项检查。原 `v1.1.2` 下载包不包含这两项修正；本仓库 `v1.1.3` 已包含；大型状态跟踪重构仍未启用。
 
 吸收官方 XeLL 模块选择修复，移除普通加载路径的全导出重定向；Vulkan 菜单不再提供不支持的 FFX／Combo 和强制 XeLL 选项。运行库与原有功能保持不变。
 

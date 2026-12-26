@@ -8,14 +8,15 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Download build artifact
+      - name: Download raw 7z artifact and verify
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
-          gh run download 51939694625 -R teng92324-source/OptiScaler-Aurora -n OptiScaler_Aurora_v1.1.3_20261226.7z -D out
+          gh api "repos/teng92324-source/OptiScaler-Aurora/actions/artifacts/17909291618/zip" > out/OptiScaler_Aurora_v1.1.3_20261226.7z
           ls -lh out
           sha256sum out/OptiScaler_Aurora_v1.1.3_20261226.7z
+          7z t out/OptiScaler_Aurora_v1.1.3_20261226.7z
           7z e out/OptiScaler_Aurora_v1.1.3_20261226.7z OptiScaler.dll -oout -y
           mv out/OptiScaler.dll out/OptiScaler_v1.1.3.dll
           (cd out && sha256sum OptiScaler_Aurora_v1.1.3_20261226.7z OptiScaler_v1.1.3.dll > SHA256SUMS.txt)

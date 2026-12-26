@@ -269,9 +269,10 @@ if "%enablingSpoofing%"=="2" (
     if not exist "%configFile%" (
         echo Config file not found: %configFile%
         pause
+    ) else (
+        set "CFG=%configFile%"
+        powershell -NoProfile -Command "$p = $env:CFG; $c = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8); $c = [regex]::Replace($c, '(?m)^Dxgi=auto(?=\r?$)', 'Dxgi=false'); [IO.File]::WriteAllText($p, $c, (New-Object Text.UTF8Encoding($false)))"
     )
-
-    powershell -Command "(Get-Content '%configFile%') -replace 'Dxgi=auto', 'Dxgi=false' | Set-Content '%configFile%'"
 )
 
 REM Decide whether to run OptiPatcher
@@ -352,14 +353,15 @@ if "!OPTI_MATCH!"=="YES" (
         echo Downloading OptiPatcher...
         echo Press Ctrl+C if this gets stuck to skip to setup completion.
         echo.
-        powershell -Command "Invoke-WebRequest -Uri 'https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi' -OutFile 'OptiScaler\plugins\OptiPatcher.asi'"
+        powershell -NoProfile -Command "Invoke-WebRequest -Uri 'https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi' -OutFile 'OptiScaler\plugins\OptiPatcher.asi' -TimeoutSec 10"
         if errorlevel 1 goto completeSetup
         
         if exist "OptiScaler\plugins\OptiPatcher.asi" (
             echo OptiPatcher.asi downloaded successfully.
             echo Enabling ASI loading in OptiScaler.ini...
             if exist "%configFile%" (
-                powershell -Command "(Get-Content '%configFile%') -replace 'LoadAsiPlugins=auto', 'LoadAsiPlugins=true' | Set-Content '%configFile%'"
+                set "CFG=%configFile%"
+                powershell -NoProfile -Command "$p = $env:CFG; $c = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8); $c = [regex]::Replace($c, '(?m)^LoadAsiPlugins=auto(?=\r?$)', 'LoadAsiPlugins=true'); [IO.File]::WriteAllText($p, $c, (New-Object Text.UTF8Encoding($false)))"
                 echo Successfully enabled ASI loading in OptiScaler.ini^^!
             ) else (
                 echo Warning: OptiScaler.ini not found, could not enable LoadAsiPlugins.
@@ -534,30 +536,50 @@ echo             pause
 echo             exit /b 1
 echo         ^)
 echo     ^)
-echo     del OptiScaler.log
-echo     del OptiScaler.ini
-echo     del OptiScaler.asi
-echo     for %%%%F in ^(!OPTI_DLL_LIST!^) do ^(del "%%%%F"^)
-echo     del /Q Licenses\*
-echo     rd Licenses
-echo     del /Q OptiScaler\D3D12_Optiscaler\*
-echo     rd OptiScaler\D3D12_Optiscaler
-echo     del /Q OptiScaler\Streamline\*
-echo     rd OptiScaler\Streamline
-echo     del /Q OptiScaler\streamline\*
-echo     rd OptiScaler\streamline
+echo     set "keepIni=1"
+echo     if exist OptiScaler.ini ^(
+echo         echo Keep OptiScaler.ini settings?
+echo         echo [1] Yes - keep config, default
+echo         echo [2] No - delete OptiScaler.ini
+echo         set /p keepIni="Waiting - "
+echo         echo.
+echo     ^)
+echo     if exist OptiScaler.log del /Q OptiScaler.log
+echo     if "!keepIni!"=="2" if exist OptiScaler.ini del /Q OptiScaler.ini
+echo     if exist OptiScaler.asi del /Q OptiScaler.asi
+echo     if exist nvngx.dll_dlssnr.dll del /Q nvngx.dll_dlssnr.dll
+echo     if exist nvngx.dll_dlssnr.exp del /Q nvngx.dll_dlssnr.exp
+echo     if exist nvngx.dll_dlssnr.lib del /Q nvngx.dll_dlssnr.lib
+echo     if exist nvngx.dll_dlssnr.pdb del /Q nvngx.dll_dlssnr.pdb
+echo     for %%%%F in ^(!OPTI_DLL_LIST!^) do ^(if exist "%%%%F" del /Q "%%%%F"^)
+echo     if exist Licenses\ ^(
+echo         del /Q Licenses\*
+echo         rd Licenses
+echo     ^)
+echo     if exist OptiScaler\D3D12_OptiScaler\ ^(
+echo         del /Q OptiScaler\D3D12_OptiScaler\*
+echo         rd OptiScaler\D3D12_OptiScaler
+echo     ^)
+echo     if exist OptiScaler\streamline\ ^(
+echo         del /Q OptiScaler\streamline\*
+echo         rd OptiScaler\streamline
+echo     ^)
 echo     echo.
 echo     echo Deleting OptiPatcher if present
-echo     del /Q OptiScaler\plugins\*
-echo     rd OptiScaler\plugins
+echo     if exist OptiScaler\plugins\ ^(
+echo         del /Q OptiScaler\plugins\*
+echo         rd OptiScaler\plugins
+echo     ^)
 echo     echo.
-echo     if exist "OptiScaler\RuntimeSync" rd /S /Q "OptiScaler\RuntimeSync"
-echo     del /Q OptiScaler\*
-echo     rd OptiScaler
-echo     del /Q "%%~dp0runtime_sync.ps1"
-echo     del /Q "%%~dp0Check_DLSS_Runtime.bat"
+echo     if exist "OptiScaler\RuntimeSync\" rd /S /Q "OptiScaler\RuntimeSync"
+echo     if exist OptiScaler\ ^(
+echo         del /Q OptiScaler\*
+echo         rd OptiScaler
+echo     ^)
+echo     if exist "%%~dp0runtime_sync.ps1" del /Q "%%~dp0runtime_sync.ps1"
+echo     if exist "%%~dp0Check_DLSS_Runtime.bat" del /Q "%%~dp0Check_DLSS_Runtime.bat"
 echo     echo.
-echo     echo OptiScaler Aurora removed^^^^! Ignore the warnings about missing files.
+echo     echo OptiScaler Aurora removed^^^^!
 echo     echo.
 echo ^) else ^(
 echo     echo.

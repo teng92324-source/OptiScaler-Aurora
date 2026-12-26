@@ -271,15 +271,18 @@ show_help() {
     echo ""
     echo "Options:"
     echo "  --remove=<y|n>    Confirm removal (y/n)"
+    echo "  --keep-config     Keep OptiScaler.ini when removing"
     echo "  -h, --help        Show this help message"
     echo ""
     exit 0
 }
 
+keep_config=false
 for arg in "$@"; do
     case "$arg" in
         -h|--help) show_help ;;
         --remove=*) remove_choice="${arg#*=}" ;;
+        --keep-config) keep_config=true ;;
     esac
 done
 
@@ -301,12 +304,29 @@ fi
 
 if [ "$remove_choice" = "y" ] || [ "$remove_choice" = "Y" ]; then
     echo ""
+    if [ "$keep_config" = false ] && [ -f "OptiScaler.ini" ] && [ -t 0 ]; then
+        read -r -p "Keep OptiScaler.ini settings? [Y/n]: " keep_choice
+        keep_choice=${keep_choice,,}
+        keep_choice=${keep_choice:-y}
+        if [[ "$keep_choice" =~ ^(yes|y)$ ]]; then
+            keep_config=true
+        fi
+    fi
+
     echo "Removing OptiScaler files..."
     
     # Remove OptiScaler files
     rm -f OptiScaler.log
-    rm -f OptiScaler.ini
+    if [ "$keep_config" = false ]; then
+        rm -f OptiScaler.ini
+    fi
     rm -f SELECTED_FILENAME_PLACEHOLDER
+    rm -f nvngx.dll_dlssnr.dll
+    rm -f nvngx.dll_dlssnr.exp
+    rm -f nvngx.dll_dlssnr.lib
+    rm -f nvngx.dll_dlssnr.pdb
+    rm -f runtime_sync.ps1
+    rm -f Check_DLSS_Runtime.bat
     rm -f fakenvapi.dll
     rm -f fakenvapi.ini
     rm -f fakenvapi.log
@@ -314,7 +334,9 @@ if [ "$remove_choice" = "y" ] || [ "$remove_choice" = "Y" ]; then
     rm -f dlssg_to_fsr3.log
     
     # Remove directories
+    rm -rf OptiScaler
     rm -rf D3D12_Optiscaler
+    rm -rf D3D12_OptiScaler
     rm -rf DlssOverrides
     rm -rf Licenses
     

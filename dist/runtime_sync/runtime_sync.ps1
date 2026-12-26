@@ -287,7 +287,15 @@ function Save-Manifest($Entries) {
         Entries = @($Entries)
     }
     $json = $obj | ConvertTo-Json -Depth 7
-    [System.IO.File]::WriteAllText($ManifestPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    $tempPath = $ManifestPath + ".tmp"
+    try {
+        [System.IO.File]::WriteAllText($tempPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $tempPath -Destination $ManifestPath -Force
+    } finally {
+        if (Test-Path -LiteralPath $tempPath -PathType Leaf) {
+            Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 function Find-Entry($Entries, [string]$TargetPath) {
@@ -298,10 +306,22 @@ function Save-TargetBackup([string]$TargetPath, [string]$ExpectedHash) {
     $id = Get-StringSha256 $TargetPath
     $backupDir = Join-Path $BackupRoot $id
     New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
-    $backupPath = Join-Path $backupDir ([System.IO.Path]::GetFileName($TargetPath))
+    $hashPrefix = if ($ExpectedHash.Length -ge 12) { $ExpectedHash.Substring(0, 12).ToLowerInvariant() } else { $ExpectedHash.ToLowerInvariant() }
+    $backupName = if ([string]::IsNullOrWhiteSpace($hashPrefix)) {
+        [System.IO.Path]::GetFileName($TargetPath)
+    } else {
+        "${hashPrefix}_" + [System.IO.Path]::GetFileName($TargetPath)
+    }
+    $backupPath = Join-Path $backupDir $backupName
     $tempPath = $backupPath + ".tmp"
 
     try {
+        if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+            $existingHash = Get-FileHashSafe $backupPath
+            if (-not [string]::IsNullOrWhiteSpace($ExpectedHash) -and $existingHash -eq $ExpectedHash) {
+                return $backupPath
+            }
+        }
         Copy-Item -LiteralPath $TargetPath -Destination $tempPath -Force
         $backupHash = Get-FileHashSafe $tempPath
         if ([string]::IsNullOrWhiteSpace($backupHash) -or $backupHash -ne $ExpectedHash) {
@@ -373,6 +393,11 @@ function Sync-One($Entries, [string]$TargetPath, [bool]$AllowBackup) {
                                 ([string]$_.TargetPath) -ine $TargetPath
                             }
                         )
+
+                        return [pscustomobject]@{
+                            Entries = $Entries
+                            Status  = "LegacySL1"
+                        }
                     }
                     elseif (-not [string]::IsNullOrWhiteSpace($previousDeployedHash) -and
                             $currentHashEarly -eq $previousDeployedHash) {
@@ -467,6 +492,10 @@ function Sync-One($Entries, [string]$TargetPath, [bool]$AllowBackup) {
     }
 
     $currentHash = Get-FileHashSafe $TargetPath
+    if ([string]::IsNullOrWhiteSpace($currentHash)) {
+        Write-Fail "Could not read target file (close the game and retry): $TargetPath"
+        return [pscustomobject]@{ Entries=$Entries; Status="Fail" }
+    }
     $currentVer = Get-FileVersionSafe $TargetPath
     $preserve = Get-RuntimePreserveReason $TargetPath
     if ($preserve) {
@@ -475,38 +504,66 @@ function Sync-One($Entries, [string]$TargetPath, [bool]$AllowBackup) {
     }
     $entry = Find-Entry $Entries $TargetPath
 
+    # Prepare next manifest state without mutating $Entries or $entry until the copy is verified.
+    $pendingBackupPath = ""
+    $pendingOriginalHash = $currentHash
+    $pendingOriginalVersion = $currentVer
+    $createdNewBackup = $false
+    $previousBackupPath = ""
+
+    if ($null -ne $entry) {
+        $previousBackupPath = [string]$entry.BackupPath
+        $pendingBackupPath = $previousBackupPath
+        $pendingOriginalHash = [string]$entry.OriginalHash
+        $pendingOriginalVersion = [string]$entry.OriginalVersion
+    }
+
+    if ($currentHash -eq $sourceHash) {
+        if ($null -eq $entry) {
+            $newEntry = [pscustomobject]@{
+                TargetPath = $TargetPath
+                SourceName = $name
+                BackupPath = ""
+                OriginalHash = $currentHash
+                OriginalVersion = $currentVer
+                DeployedHash = $sourceHash
+                DeployedVersion = $sourceVer
+            }
+            $Entries = @($Entries) + $newEntry
+        } else {
+            $entry.DeployedHash = $sourceHash
+            $entry.DeployedVersion = $sourceVer
+            $entry.SourceName = $name
+        }
+
+        $label = $name
+        if ($sourceVer) { $label += " [$sourceVer]" }
+        Write-Ok $label
+        return [pscustomobject]@{ Entries=$Entries; Status="OK" }
+    }
+
     if ($null -eq $entry) {
-        $backupPath = ""
-        if ($AllowBackup -and $currentHash -ne $sourceHash) {
+        if ($AllowBackup) {
             try {
-                $backupPath = Save-TargetBackup $TargetPath $currentHash
+                $pendingBackupPath = Save-TargetBackup $TargetPath $currentHash
+                $createdNewBackup = $true
             } catch {
                 Write-Fail "Could not create a verified backup; target left untouched: $TargetPath"
                 return [pscustomobject]@{ Entries=$Entries; Status="Fail" }
             }
         }
-
-        $entry = [pscustomobject]@{
-            TargetPath = $TargetPath
-            SourceName = $name
-            BackupPath = $backupPath
-            OriginalHash = $currentHash
-            OriginalVersion = $currentVer
-            DeployedHash = $sourceHash
-            DeployedVersion = $sourceVer
-        }
-        $Entries = @($Entries) + $entry
     } else {
         $previousDeployedHash = [string]$entry.DeployedHash
         $currentIsPreviousAurora = (-not [string]::IsNullOrWhiteSpace($previousDeployedHash)) -and ($currentHash -eq $previousDeployedHash)
 
         # If the launcher/game changed a managed file after Aurora was installed,
         # preserve that newer game-owned state before repairing it again.
-        if ($AllowBackup -and $currentHash -ne $sourceHash -and -not $currentIsPreviousAurora) {
+        if ($AllowBackup -and -not $currentIsPreviousAurora) {
             try {
-                $entry.BackupPath = Save-TargetBackup $TargetPath $currentHash
-                $entry.OriginalHash = $currentHash
-                $entry.OriginalVersion = $currentVer
+                $pendingBackupPath = Save-TargetBackup $TargetPath $currentHash
+                $createdNewBackup = ($pendingBackupPath -ine $previousBackupPath)
+                $pendingOriginalHash = $currentHash
+                $pendingOriginalVersion = $currentVer
                 Write-Info "Refreshed restore backup for $name"
             } catch {
                 Write-Fail "Could not refresh the restore backup; target left untouched: $TargetPath"
@@ -517,27 +574,17 @@ function Sync-One($Entries, [string]$TargetPath, [bool]$AllowBackup) {
         # If the original game file happened to equal Aurora's previous runtime, there
         # was no backup to create at first install. Preserve it before a future Aurora
         # runtime upgrade changes the deployed hash.
-        if ($AllowBackup -and $currentHash -ne $sourceHash -and $currentIsPreviousAurora -and
-            [string]::IsNullOrWhiteSpace([string]$entry.BackupPath) -and
+        if ($AllowBackup -and $currentIsPreviousAurora -and
+            [string]::IsNullOrWhiteSpace($previousBackupPath) -and
             [string]$entry.OriginalHash -eq $previousDeployedHash) {
             try {
-                $entry.BackupPath = Save-TargetBackup $TargetPath $currentHash
+                $pendingBackupPath = Save-TargetBackup $TargetPath $currentHash
+                $createdNewBackup = $true
             } catch {
                 Write-Fail "Could not preserve the previous runtime before upgrade; target left untouched: $TargetPath"
                 return [pscustomobject]@{ Entries=$Entries; Status="Fail" }
             }
         }
-
-        $entry.DeployedHash = $sourceHash
-        $entry.DeployedVersion = $sourceVer
-        $entry.SourceName = $name
-    }
-
-    if ($currentHash -eq $sourceHash) {
-        $label = $name
-        if ($sourceVer) { $label += " [$sourceVer]" }
-        Write-Ok $label
-        return [pscustomobject]@{ Entries=$Entries; Status="OK" }
     }
 
     try {
@@ -545,7 +592,43 @@ function Sync-One($Entries, [string]$TargetPath, [bool]$AllowBackup) {
         $afterHash = Get-FileHashSafe $TargetPath
         if ($afterHash -ne $sourceHash) {
             Write-Fail "Verification failed after replacing: $TargetPath"
+            if ($createdNewBackup -and -not [string]::IsNullOrWhiteSpace($pendingBackupPath) -and
+                (Test-Path -LiteralPath $pendingBackupPath -PathType Leaf)) {
+                try {
+                    Copy-Item -LiteralPath $pendingBackupPath -Destination $TargetPath -Force
+                    $rollbackHash = Get-FileHashSafe $TargetPath
+                    if ($rollbackHash -eq $currentHash) {
+                        Write-Warn2 "Rolled back target to its previous verified copy: $name"
+                    } else {
+                        Write-Fail "Rollback verification failed for: $TargetPath (backup kept at $pendingBackupPath)"
+                        return [pscustomobject]@{ Entries=$Entries; Status="Fail" }
+                    }
+                } catch {
+                    Write-Fail "Could not roll back target: $TargetPath (backup kept at $pendingBackupPath)"
+                    return [pscustomobject]@{ Entries=$Entries; Status="Fail" }
+                }
+            }
             return [pscustomobject]@{ Entries=$Entries; Status="Fail" }
+        }
+
+        if ($null -eq $entry) {
+            $newEntry = [pscustomobject]@{
+                TargetPath = $TargetPath
+                SourceName = $name
+                BackupPath = $pendingBackupPath
+                OriginalHash = $pendingOriginalHash
+                OriginalVersion = $pendingOriginalVersion
+                DeployedHash = $sourceHash
+                DeployedVersion = $sourceVer
+            }
+            $Entries = @($Entries) + $newEntry
+        } else {
+            $entry.BackupPath = $pendingBackupPath
+            $entry.OriginalHash = $pendingOriginalHash
+            $entry.OriginalVersion = $pendingOriginalVersion
+            $entry.DeployedHash = $sourceHash
+            $entry.DeployedVersion = $sourceVer
+            $entry.SourceName = $name
         }
 
         $from = if ($currentVer) { $currentVer } else { "different build" }
@@ -591,6 +674,11 @@ function Restore-All($Manifest) {
         }
 
         $currentHash = Get-FileHashSafe $target
+        if ([string]::IsNullOrWhiteSpace($currentHash)) {
+            Write-Fail "Could not read target file (close the game and retry): $target"
+            $failed++
+            continue
+        }
         if ($currentHash -ne [string]$entry.DeployedHash) {
             Write-Warn2 "Game/launcher changed this file after install; leaving it untouched: $target"
             $kept++
@@ -599,10 +687,14 @@ function Restore-All($Manifest) {
 
         try {
             Copy-Item -LiteralPath $backup -Destination $target -Force
+            $afterHash = Get-FileHashSafe $target
+            if ($afterHash -ne $backupHash) {
+                throw "Restored file hash does not match the verified backup."
+            }
             Write-Ok "Restored $([System.IO.Path]::GetFileName($target))"
             $restored++
         } catch {
-            Write-Fail "Could not restore: $target"
+            Write-Fail "Could not restore: $target ($($_.Exception.Message))"
             $failed++
         }
     }

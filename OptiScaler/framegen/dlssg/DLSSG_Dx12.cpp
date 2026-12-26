@@ -266,6 +266,7 @@ void DLSSG_Dx12::Deactivate()
 
     _capturedFrames.Clear();
     _interpolationSuspended = false;
+    _overVRAMBudget = false;
 
     if (_isActive && StreamlineProxy::IsD3D12Inited())
     {
@@ -314,7 +315,9 @@ bool DLSSG_Dx12::SuspendInterpolation(const char* reason, UINT64 dispatchFrame)
     options.flags = sl::DLSSGFlags::eRetainResourcesWhenOff;
     options.queueParallelismMode = sl::DLSSGQueueParallelismMode::eBlockPresentingClientQueue;
     const auto result = StreamlineProxy::DLSSGSetOptions()(viewport, options);
-    if (result != sl::Result::eOk)
+    const bool optionsApplied = result == sl::Result::eOk || result == sl::Result::eWarnOutOfVRAM;
+
+    if (!optionsApplied)
     {
         LOG_ERROR("Aurora frame guard: could not suspend interpolation: {}", magic_enum::enum_name(result));
         return false;
@@ -396,7 +399,17 @@ bool DLSSG_Dx12::Dispatch()
     const auto publishOptions = [&]()
     {
         const auto result = StreamlineProxy::DLSSGSetOptions()(viewport, options);
-        if (result != sl::Result::eOk)
+
+        // Only a warning, Streamline applies the options and returns it on every call while over the VRAM budget
+        const bool overVRAMBudget = result == sl::Result::eWarnOutOfVRAM;
+        const bool optionsApplied = result == sl::Result::eOk || overVRAMBudget;
+
+        if (overVRAMBudget && !_overVRAMBudget)
+            LOG_WARN("Streamline is over the VRAM budget, expect lower performance");
+
+        _overVRAMBudget = overVRAMBudget;
+
+        if (!optionsApplied)
         {
             LOG_ERROR("Couldn't set DLSSG options, error: {}", magic_enum::enum_name(result));
             return false;

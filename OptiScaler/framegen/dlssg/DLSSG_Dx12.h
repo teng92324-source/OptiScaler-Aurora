@@ -21,6 +21,9 @@ class DLSSG_Dx12 : public virtual IFGFeature_Dx12
     bool SuspendInterpolation(const char* reason, UINT64 dispatchFrame);
     bool _interpolationSuspended = false;
 
+    // The last DLSSG options call returned eWarnOutOfVRAM, logged once until it's back under
+    bool _overVRAMBudget = false;
+
   protected:
     void ReleaseObjects() override final;
     void CreateObjects(ID3D12Device* InDevice) override final;
